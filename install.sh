@@ -3,21 +3,41 @@
 # Usage: install.sh [--unattended]
 set -euo pipefail
 
-SLYM_URL="${SLYM_URL:-https://raw.githubusercontent.com/p-phi/SlyM/main/slym.sh}"
 SLYM_BIN="${SLYM_BIN:-$HOME/.local/bin}"
 
-SLYM_SHOW_URL="${SLYM_SHOW_URL:-https://raw.githubusercontent.com/p-phi/SlyM/main/slym-show.sh}"
-SLYMSH_URL="${SLYMSH_URL:-https://raw.githubusercontent.com/p-phi/SlyM/main/slymsh.sh}"
-
 UNATTENDED=false
-for arg in "$@"; do
-  case "$arg" in
-    --unattended) UNATTENDED=true ;;
+INSTALL_SLYM_SHOW=false
+INSTALL_SLYMSH=false
+RELEASE="latest"
+
+usage() {
+  cat <<EOF
+usage: install.sh [options]
+
+options:
+  --unattended      do not prompt before installing dependencies
+  --release <tag>   install from a specific release tag (default: latest)
+  --slym-show       also install slym-show
+  --slymsh          also install slymsh
+  -h, --help        show this help and exit
+
+installs to \${SLYM_BIN:-\$HOME/.local/bin}
+dependencies: curl, jq (installed via the system package manager if missing)
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --unattended) UNATTENDED=true ; shift ;;
+    --slym-show) INSTALL_SLYM_SHOW=true ; shift ;;
+    --slymsh) INSTALL_SLYMSH=true ; shift ;;
+    --release) RELEASE="$2" ; shift 2 ;;
     -h|--help)
-      echo "usage: install.sh [--unattended]"
+      usage ;
       exit 0 ;;
     *)
-      echo "error: unknown argument: $arg" >&2
+      echo "error: unknown argument: $1" >&2
+      usage ;
       exit 1 ;;
   esac
 done
@@ -86,65 +106,63 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   say "dependencies installed."
 fi
 
-# SLYM
-# ---------------------------------------------------------------- download
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-
-say "downloading $SLYM_URL"
-curl -fsSL "$SLYM_URL" -o "$tmp" || fail "download failed."
-
-head -n1 "$tmp" | grep -q '^#!' || fail "downloaded file does not look like a script."
-grep -q 'SLYM_ENDPOINT' "$tmp" || fail "downloaded file does not look like slym."
-
 # ---------------------------------------------------------------- install
 
-mkdir -p "$SLYM_BIN"
-chmod +x "$tmp"
-mv "$tmp" "$SLYM_BIN/slym"
-trap - EXIT
+install_script() {
+  local tmp shasum script url
+  script="$1"
+  url="$2"
+  tmp=$(mktemp)
+  shasum=$3
+  trap 'rm -f "$tmp"' EXIT
+  
+  # download
+  say "downloading $url"
+  curl -fsSL "$url" -o "$tmp" || fail "$script download failed."
+  
+  head -n1 "$tmp" | grep -q '^#!' || \
+      fail "downloaded file does not look like a script."
+  [[ "$(sha256sum "$tmp" | sed 's/  .*$//')" == "$shasum" ]] || \
+      fail "downloaded file does not look like slym."
+  
+  # install to path
+  
+  mkdir -p "$SLYM_BIN"
+  chmod +x "$tmp"
+  mv "$tmp" "$SLYM_BIN/${script%%.*}"
+  trap - EXIT
+  
+  say "installed $SLYM_BIN/${script%%.*}"
+}
 
-say "installed $SLYM_BIN/slym"
+SLYM_URL=""
+SLYM_DIGEST=""
+SLYM_SHOW_URL=""
+SLYM_SHOW_DIGEST=""
+SLYMSH_URL=""
+SLYMSH_DIGEST=""
+SLYM_LATEST_RELEASES_API=""
+SLYM_LATEST_RELEASES=""
 
-# SLYM-SHOW
-# ---------------------------------------------------------------- download
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+[[ "$RELEASE" == "latest" ]] \
+    && SLYM_LATEST_RELEASES_API="https://api.github.com/repos/p-phi/SlyM/releases/latest" \
+    || SLYM_LATEST_RELEASES_API="https://api.github.com/repos/p-phi/SlyM/releases/tags/$RELEASE" 
 
-say "downloading $SLYM_SHOW_URL"
-curl -fsSL "$SLYM_SHOW_URL" -o "$tmp" || fail "download failed."
+SLYM_LATEST_RELEASES="$(curl -s "$SLYM_LATEST_RELEASES_API"  | jq '[ .assets[]
+  | select(.name == "slym.sh" or .name == "slym-show.sh" or .name == "slymsh.sh")
+  | { name, digest, browser_download_url } ]')"
+SLYM_URL="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slym.sh") | .browser_download_url')"
+SLYM_DIGEST="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slym.sh") | .digest' | sed 's/^sha256://g')"
+SLYM_SHOW_URL="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slym-show.sh") | .browser_download_url')"
+SLYM_SHOW_DIGEST="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slym-show.sh") | .digest' | sed 's/^sha256://g')"
+SLYMSH_URL="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slymsh.sh") | .browser_download_url')"
+SLYMSH_DIGEST="$(echo "$SLYM_LATEST_RELEASES" | jq -r '.[] | select(.name=="slymsh.sh") | .digest' | sed 's/^sha256://g')"
 
-head -n1 "$tmp" | grep -q '^#!' || fail "downloaded file does not look like a script."
-grep -q 'reads a SlyM trace on stdin; writes a human view (or JSONL with --raw) on stdout.' "$tmp" || fail "downloaded file does not look like slym-show."
+install_script "slym.sh" "$SLYM_URL" "$SLYM_DIGEST"
+[[ $INSTALL_SLYM_SHOW == true  ]] && install_script "slym-show.sh" "$SLYM_SHOW_URL" "$SLYM_SHOW_DIGEST"
+[[ $INSTALL_SLYMSH == true  ]] && install_script "slymsh.sh" "$SLYMSH_URL" "$SLYMSH_DIGEST"
 
-# ---------------------------------------------------------------- install
 
-mkdir -p "$SLYM_BIN"
-chmod +x "$tmp"
-mv "$tmp" "$SLYM_BIN/slym-show"
-trap - EXIT
-
-say "installed $SLYM_BIN/slym-show"
-
-# SLYMSH
-# ---------------------------------------------------------------- download
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-
-say "downloading $SLYMSH_URL"
-curl -fsSL "$SLYMSH_URL" -o "$tmp" || fail "download failed."
-
-head -n1 "$tmp" | grep -q '^#!' || fail "downloaded file does not look like a script."
-grep -q 'slymsh — a recorded shell with a conversational ai step.' "$tmp" || fail "downloaded file does not look like slymsh."
-
-# ---------------------------------------------------------------- install
-
-mkdir -p "$SLYM_BIN"
-chmod +x "$tmp"
-mv "$tmp" "$SLYM_BIN/slymsh"
-trap - EXIT
-
-say "installed $SLYM_BIN/slymsh"
 # ---------------------------------------------------------------- PATH
 
 case ":$PATH:" in
