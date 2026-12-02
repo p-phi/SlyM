@@ -44,7 +44,7 @@ slym's job is to *meet* them, not to *replace* them.
 Install:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/p-phi/slym/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/p-phi/slym/main/install.sh | bash -s -- --slym-show
 ```
 
 Point it at a model:
@@ -338,22 +338,22 @@ agent resumes the conversation:
 
 ```bash
 cat legacy_setup.sh \
-  | slym skills/analyzer --trace --run "extract system package dependencies" \
-  | slym skills/generator --trace --run "write a safe, idempotent apt-get script" \
+  | slym skills/analyzer  --run "extract system package dependencies" \
+  | slym skills/generator  --run "write a safe, idempotent apt-get script" \
   > install.sh
 ```
 
 **Save and resume a session.** The trace is the state:
 
 ```bash
-slym skills/shell-run --trace --run "audit this repo" > session.jsonl
-slym skills/shell-run --trace --run "now fix the issues" < session.jsonl
+slym skills/shell-run  --run "audit this repo" > session.jsonl
+slym skills/shell-run  --run "now fix the issues" < session.jsonl
 ```
 
-**Inspect the trace.** `--trace` emits wrapped JSONL on stdout:
+**Inspect the trace.** `` emits wrapped JSONL on stdout:
 
 ```bash
-slym --trace skills/shell-run --run "list files" \
+slym  skills/shell-run --run "list files" \
   | jq -c '.["trace"] | select(.role=="tool") | .content'
 ```
 
@@ -362,8 +362,8 @@ different bundle. Two agents can branch the same
 conversation without either one owning a copy of it:
 
 ```bash
-slym skills/planner --trace --run "try approach A" < session.jsonl > branch-a.jsonl
-slym skills/critic  --trace --run "critique that plan" < session.jsonl > branch-b.jsonl
+slym skills/planner  --run "try approach A" < session.jsonl > branch-a.jsonl
+slym skills/critic   --run "critique that plan" < session.jsonl > branch-b.jsonl
 ```
 
 **Truncate the window.** The context policy is a pipeline stage:
