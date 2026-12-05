@@ -24,8 +24,6 @@ code snippet
 
 ## Layout
 
-Permalink: Layout
-
 ```text
 .
 ├── bundles/
@@ -45,7 +43,6 @@ Permalink: Layout
 
 ## Setup
 
-Permalink: Setup
 
 ```bash
 # start Ollama (if not running as a service)
@@ -63,7 +60,6 @@ export DEMO_SLYM_BIN="../../slym.sh"   # or wherever slym is
 
 ## Run it
 
-Permalink: Run it
 
 ```bash
 ./pipeline.sh
@@ -86,7 +82,6 @@ slym-show --tools < gate-trace.jsonl
 
 ## How the parsing works
 
-Permalink: How the parsing works
 
 The core of this demo's reliability is this single `jq` pipeline:
 
